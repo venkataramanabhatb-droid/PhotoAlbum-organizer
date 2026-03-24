@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Photo Organizer - Face-Based Cleanup</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>📸 Photo Organizer</h1>
+            <p class="subtitle">Keep photos with recognized faces, clean up the rest</p>
+        </header>
+
+        <!-- Step 1: Folder Selection -->
+        <section class="card" id="folder-section">
+            <h2>1. Select Folder to Scan</h2>
+            <div class="input-group">
+                <input type="text" id="folder-path" placeholder="Enter folder path (e.g., C:\Users\Photos)">
+                <button id="scan-btn" class="btn primary">Scan Folder</button>
+            </div>
+            <div id="scan-status" class="status"></div>
+        </section>
+
+        <!-- Step 2: Scan Results -->
+        <section class="card hidden" id="results-section">
+            <h2>2. Scan Results</h2>
+            <div class="stats">
+                <div class="stat">
+                    <span class="stat-value" id="total-photos">0</span>
+                    <span class="stat-label">Total Photos</span>
+                </div>
+                <div class="stat">
+                    <span class="stat-value" id="with-faces">0</span>
+                    <span class="stat-label">With Faces</span>
+                </div>
+                <div class="stat">
+                    <span class="stat-value" id="unique-people">0</span>
+                    <span class="stat-label">Unique People</span>
+                </div>
+                <div class="stat warning">
+                    <span class="stat-value" id="to-delete">0</span>
+                    <span class="stat-label">To Recycle</span>
+                </div>
+            </div>
+
+            <!-- People detected -->
+            <div id="people-section" class="subsection">
+                <h3>People Detected</h3>
+                <div id="people-grid" class="people-grid"></div>
+            </div>
+        </section>
+
+        <!-- Step 3: Photo Selection -->
+        <section class="card hidden" id="photos-section">
+            <h2>3. Review Photos to Recycle</h2>
+            <p class="help-text">
+                Photos below have <strong>no recognized faces</strong> and will be moved to recycle bin.
+                <br>Click any photo to <strong>exclude</strong> it from deletion.
+            </p>
+            
+            <div class="filter-bar">
+                <button class="filter-btn active" data-filter="to-delete">To Recycle</button>
+                <button class="filter-btn" data-filter="excluded">Excluded</button>
+                <button class="filter-btn" data-filter="keeping">Keeping (Has Faces)</button>
+            </div>
+            
+            <div id="photo-grid" class="photo-grid"></div>
+        </section>
+
+        <!-- Step 4: Confirmation -->
+        <section class="card hidden" id="action-section">
+            <h2>4. Confirm Cleanup</h2>
+            <div class="confirmation">
+                <p>
+                    <strong id="delete-count">0</strong> photos will be moved to the recycle bin.
+                    <br><strong id="exclude-count">0</strong> photos have been excluded.
+                </p>
+                <div class="button-group">
+                    <button id="cleanup-btn" class="btn danger">Move to Recycle Bin</button>
+                    <button id="reset-btn" class="btn secondary">Start Over</button>
+                </div>
+            </div>
+            <div id="cleanup-status" class="status"></div>
+        </section>
+    </div>
+
+    <script src="app.js"></script>
+</body>
+</html>
