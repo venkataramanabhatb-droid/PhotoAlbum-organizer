@@ -1,217 +1,153 @@
 const API_BASE = 'http://127.0.0.1:5000/api';
+let photoData = [], faceClusters = [], selectedPeople = new Set(), manualExclusions = new Set();
+let currentFilter = 'to-delete', targetEncoding = null;
 
-// --- STATE ---
-let photoData = [];      
-let faceClusters = [];   
-let selectedPeople = new Set();  
-let manualExclusions = new Set(); 
-let currentFilter = 'to-delete';  
+// --- TARGET UPLOAD ---
+document.getElementById('target-upload').addEventListener('change', async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    document.getElementById('target-img').src = URL.createObjectURL(file);
+    document.getElementById('target-preview-box').style.display = 'flex';
 
-// --- DOM ELEMENTS ---
-const folderInput = document.getElementById('folder-path');
-const scanBtn = document.getElementById('scan-btn');
-const scanStatus = document.getElementById('scan-status');
-const resultsSection = document.getElementById('results-section');
-const photosSection = document.getElementById('photos-section');
-const actionSection = document.getElementById('action-section');
-const photoGrid = document.getElementById('photo-grid');
-const peopleGrid = document.getElementById('people-grid');
-const cleanupBtn = document.getElementById('cleanup-btn');
-const resetBtn = document.getElementById('reset-btn');
-const cleanupStatus = document.getElementById('cleanup-status');
-
-// --- INITIALIZE ---
-document.addEventListener('DOMContentLoaded', () => {
-    scanBtn.addEventListener('click', scanFolder);
-    cleanupBtn.addEventListener('click', performCleanup);
-    resetBtn.addEventListener('click', () => location.reload());
-    
-    document.querySelectorAll('.filter-btn').forEach(btn => {
-        btn.addEventListener('click', () => setFilter(btn.dataset.filter));
-    });
-    
-    folderInput.addEventListener('keypress', (e) => {
-        if (e.key === 'Enter') scanFolder();
-    });
+    const formData = new FormData();
+    formData.append('image', file);
+    const res = await fetch(`${API_BASE}/upload_reference`, { method: 'POST', body: formData });
+    const data = await res.json();
+    if (data.encoding) targetEncoding = data.encoding;
 });
 
+function clearTarget() {
+    targetEncoding = null;
+    document.getElementById('target-preview-box').style.display = 'none';
+}
+
+// --- SCAN & PROGRESS ---
 async function scanFolder() {
-    const folderPath = folderInput.value.trim();
-    if (!folderPath) {
-        showStatus(scanStatus, 'Please enter a folder path', 'error');
-        return;
-    }
-    
-    showStatus(scanStatus, '<span class="spinner"></span> Scanning (Check Terminal for Progress)...', 'loading');
-    scanBtn.disabled = true;
-    
-    try {
-        const response = await fetch(`${API_BASE}/scan`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ folder_path: folderPath })
-        });
-        
-        const data = await response.json();
-        if (!response.ok) throw new Error(data.error || 'Scan failed');
-        
-        photoData = data.photos;
-        faceClusters = data.people;
-        selectedPeople = new Set(); 
-        manualExclusions = new Set();
-        
-        // Default: Keep all detected people
-        faceClusters.forEach(p => selectedPeople.add(p.person_id));
+    const path = document.getElementById('folder-path').value;
+    if(!path) return alert("Enter a path!");
 
-        renderPeople();
-        renderPhotos();
-        updateDeleteCount();
-        
-        resultsSection.classList.remove('hidden');
-        photosSection.classList.remove('hidden');
-        actionSection.classList.remove('hidden');
-        
-        showStatus(scanStatus, `✓ Found ${data.total_photos} unique photos`, 'success');
-        
-    } catch (error) {
-        showStatus(scanStatus, `Error: ${error.message}`, 'error');
-    } finally {
-        scanBtn.disabled = false;
-    }
+    // Show Progress UI
+    const progContainer = document.getElementById('progress-container');
+    progContainer.style.display = 'block';
+    document.getElementById('results-section').classList.add('hidden');
+
+    // 1. Start Scan
+    await fetch(`${API_BASE}/scan`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ folder_path: path, target_encoding: targetEncoding })
+    });
+
+    // 2. Poll Progress
+    const pollInterval = setInterval(async () => {
+        try {
+            const res = await fetch(`${API_BASE}/progress`);
+            const status = await res.json();
+            
+            if (status.total > 0) {
+                const percent = Math.round((status.current / status.total) * 100);
+                
+                // Update UI Elements
+                document.getElementById('progress-fill').style.width = percent + '%';
+                document.getElementById('progress-percent').innerText = percent + '%';
+                document.getElementById('progress-text').innerText = `[${status.current}/${status.total}] ${status.filename}`;
+
+                // Check for completion
+                if (status.current >= status.total && status.total > 0 && !status.is_running) {
+                    clearInterval(pollInterval);
+                    finishScan();
+                }
+            }
+        } catch (e) { console.error("Poll error", e); }
+    }, 400);
 }
 
-function renderPeople() {
-    peopleGrid.innerHTML = faceClusters.map((person) => {
-        const isSelected = selectedPeople.has(person.person_id);
-        return `
-            <div class="person-card ${isSelected ? 'selected' : ''}" onclick="window.togglePerson(${person.person_id})">
-                <img src="data:image/jpeg;base64,${person.sample_photo}" alt="Person">
-                <div class="selection-indicator" style="font-size: 0.75rem; font-weight: bold; margin: 5px 0; color: ${isSelected ? '#64ffda' : '#8892b0'}">
-                    ${isSelected ? '✅ Keeping' : '❌ Recycling'}
-                </div>
-                <span>${person.photo_count} photos</span>
-            </div>
-        `;
-    }).join('');
-}
-
-function togglePerson(personId) {
-    if (selectedPeople.has(personId)) {
-        selectedPeople.delete(personId);
-    } else {
-        selectedPeople.add(personId);
-    }
-    renderPeople();
-    renderPhotos();
-    updateDeleteCount();
-}
-
-function getPhotoStatus(photo) {
-    if (manualExclusions.has(photo.path)) return 'excluded';
-    const hasKeptPerson = photo.people_ids.some(id => selectedPeople.has(id));
-    return hasKeptPerson ? 'keeping' : 'to-delete';
-}
-
-function renderPhotos() {
-    const filteredPhotos = photoData.filter(photo => getPhotoStatus(photo) === currentFilter);
+async function finishScan() {
+    const res = await fetch(`${API_BASE}/results`);
+    const data = await res.json();
+    photoData = data.photos;
+    faceClusters = data.people;
     
-    photoGrid.innerHTML = filteredPhotos.map(photo => {
-        const status = getPhotoStatus(photo);
-        const badgeText = status === 'to-delete' ? 'Recycle' : status === 'excluded' ? 'SAVED' : 'Keeping';
-        
-        // CRITICAL: JSON.stringify handles Windows backslashes D:\path\file.jpg
-        const safePath = JSON.stringify(photo.path).replace(/"/g, "'");
-        
-        return `
-            <div class="photo-card ${status}" onclick="window.toggleExclude(${safePath})" style="cursor: pointer;">
-                <img src="data:image/jpeg;base64,${photo.thumbnail}" style="pointer-events: none;">
-                <span class="badge">${badgeText}</span>
-                <span class="filename">${photo.filename}</span>
-            </div>
-        `;
-    }).join('');
+    // Auto-select target if it exists
+    selectedPeople.clear();
+    faceClusters.forEach(p => { if(p.person_id === 'TARGET') selectedPeople.add(p.person_id); });
     
-    if (filteredPhotos.length === 0) {
-        photoGrid.innerHTML = `<p style="color: #8892b0; padding: 2rem; text-align: center; width: 100%;">No photos in "${currentFilter}" tab</p>`;
-    }
+    renderAll();
+    document.getElementById('results-section').classList.remove('hidden');
+    document.getElementById('progress-text').innerText = "Done!";
+}
+
+// --- RENDERING ---
+function renderAll() {
+    // People Grid
+    document.getElementById('people-grid').innerHTML = faceClusters.map(p => `
+        <div class="person-card ${selectedPeople.has(p.person_id) ? 'selected' : ''}" onclick="togglePerson('${p.person_id}')">
+            <img src="data:image/jpeg;base64,${p.sample_photo}">
+            <p>${p.person_id === 'TARGET' ? '⭐ TARGET' : 'Person '+p.person_id}<br>${p.photo_count} pics</p>
+        </div>
+    `).join('');
+
+    // Photo Grid
+    const filtered = photoData.filter(p => getStatus(p) === currentFilter);
+    document.getElementById('photo-grid').innerHTML = filtered.map(p => `
+        <div class="photo-card" onclick="toggleExclude('${p.path.replace(/\\/g, '/')}')">
+            <img src="data:image/jpeg;base64,${p.thumbnail}">
+            <div class="badge">${getStatus(p)}</div>
+        </div>
+    `).join('');
+    updateCounts();
+}
+
+function getStatus(p) {
+    if (manualExclusions.has(p.path)) return 'excluded';
+    return p.people_ids.some(id => selectedPeople.has(id)) ? 'keeping' : 'to-delete';
+}
+
+function togglePerson(id) {
+    const pid = isNaN(id) ? id : parseInt(id);
+    selectedPeople.has(pid) ? selectedPeople.delete(pid) : selectedPeople.add(pid);
+    renderAll();
 }
 
 function toggleExclude(path) {
-    if (manualExclusions.has(path)) {
-        manualExclusions.delete(path);
-    } else {
-        manualExclusions.add(path);
-    }
-    renderPhotos();
-    updateDeleteCount();
+    const p = path.replace(/\//g, '\\');
+    manualExclusions.has(p) ? manualExclusions.delete(p) : manualExclusions.add(p);
+    renderAll();
 }
 
-function updateDeleteCount() {
-    let counts = { 'to-delete': 0, 'excluded': 0, 'keeping': 0 };
+function updateCounts() {
+    const counts = { 'to-delete': 0, 'keeping': 0, 'excluded': 0 };
+    photoData.forEach(p => counts[getStatus(p)]++);
+    document.getElementById('count-to-delete').textContent = counts['to-delete'];
+    document.getElementById('count-keeping').textContent = counts['keeping'];
+    document.getElementById('count-excluded').textContent = counts['excluded'];
+}
 
-    photoData.forEach(p => {
-        counts[getPhotoStatus(p)]++;
+document.getElementById('scan-btn').onclick = scanFolder;
+
+document.querySelectorAll('.filter-btn').forEach(btn => {
+    btn.onclick = () => {
+        document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        currentFilter = btn.dataset.filter;
+        renderAll();
+    };
+});
+
+document.getElementById('cleanup-btn').onclick = async () => {
+    const toRecycle = photoData.filter(p => getStatus(p) === 'to-delete').map(p => p.path);
+    if(!confirm(`Delete ${toRecycle.length} photos?`)) return;
+    const keep = photoData.filter(p => getStatus(p) !== 'to-delete').map(p => p.path);
+    await fetch(`${API_BASE}/cleanup`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ keep_paths: keep })
     });
-    
-    document.getElementById('to-delete').textContent = counts['to-delete'];
-    document.getElementById('delete-count').textContent = counts['to-delete'];
-    document.getElementById('exclude-count').textContent = counts['excluded'];
-    
-    const withFacesElem = document.getElementById('with-faces');
-    if (withFacesElem) withFacesElem.textContent = counts['keeping'];
-}
+    alert("Cleaned!");
+    location.reload();
+};
 
-function setFilter(filter) {
-    currentFilter = filter;
-    document.querySelectorAll('.filter-btn').forEach(btn => {
-        btn.classList.toggle('active', btn.dataset.filter === filter);
-    });
-    renderPhotos();
-}
 
-async function performCleanup() {
-    const keepPaths = photoData
-        .filter(p => getPhotoStatus(p) !== 'to-delete')
-        .map(p => p.path);
-
-    const toDeleteCount = photoData.length - keepPaths.length;
-    
-    if (toDeleteCount === 0) {
-        alert("Nothing to recycle! Deselect a person or an excluded photo first.");
-        return;
-    }
-
-    if (!confirm(`Confirm Recycle Bin move:\nTotal: ${photoData.length}\nKeeping: ${keepPaths.length}\nRecycling: ${toDeleteCount}`)) return;
-
-    showStatus(cleanupStatus, 'Moving files...', 'loading');
-    cleanupBtn.disabled = true;
-
-    try {
-        const response = await fetch(`${API_BASE}/cleanup`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ keep_paths: keepPaths })
-        });
-        
-        const data = await response.json();
-        showStatus(cleanupStatus, `✓ Successfully moved ${data.moved.length} photos.`, 'success');
-        
-        photoData = photoData.filter(p => keepPaths.includes(p.path));
-        manualExclusions.clear();
-        renderPhotos();
-        updateDeleteCount();
-        
-    } catch (e) {
-        showStatus(cleanupStatus, `Error: ${e.message}`, 'error');
-    } finally {
-        cleanupBtn.disabled = false;
-    }
-}
-
-function showStatus(element, message, type) {
-    element.innerHTML = message;
-    element.className = `status ${type}`;
-}
-
-window.toggleExclude = toggleExclude;
-window.togglePerson = togglePerson;
+window.addEventListener('beforeunload', () => {
+    fetch('http://127.0.0.1:5000/api/stop', { method: 'POST', keepalive: true });
+});
