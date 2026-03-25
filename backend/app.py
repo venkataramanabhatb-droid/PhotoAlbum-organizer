@@ -10,7 +10,7 @@ from face_processor import processor
 from PIL import Image
 
 # --- GPU ACTIVATION ---
-site_pkgs = r"C:\Users\Venkataramana Bhat B\AppData\Local\Packages\PythonSoftwareFoundation.Python.3.10_qbz5n2kfra8p0\LocalCache\local-packages\Python310\site-packages"
+site_pkgs = os.environ.get("PYTHON_SITE_PACKAGES", "PATH_TO_YOUR_PACKAGES")
 for d in [os.path.join(site_pkgs, "nvidia", "cudnn", "bin"), os.path.join(site_pkgs, "nvidia", "cublas", "bin")]:
     if os.path.exists(d):
         os.add_dll_directory(d)
