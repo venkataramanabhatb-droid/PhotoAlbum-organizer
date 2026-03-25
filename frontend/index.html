@@ -13,12 +13,15 @@
         label { display: block; margin-bottom: 10px; font-weight: bold; color: var(--accent); }
         input[type="text"] { width: 100%; padding: 12px; border-radius: 6px; border: 1px solid #233554; background: #020c1b; color: white; }
         
-        /* Fixed Progress Bar Styles */
+        /* Progress Bar */
         #progress-container { margin: 20px 0; background: #112240; padding: 20px; border-radius: 12px; border: 1px solid var(--accent); display: none; }
         #progress-fill { width: 0%; height: 100%; background: var(--accent); transition: width 0.3s ease; box-shadow: 0 0 10px var(--accent); }
         
-        #target-preview-box { display: none; align-items: center; gap: 15px; margin-top: 15px; background: #1d2d50; padding: 10px; border-radius: 8px; }
-        #target-img { width: 80px; height: 80px; border-radius: 50%; object-fit: cover; border: 2px solid var(--accent); }
+        /* Multi-Target Preview */
+        #target-preview-container { display: none; margin-top: 15px; background: #1d2d50; padding: 15px; border-radius: 8px; }
+        .preview-wrapper { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 10px; }
+        .preview-img { width: 60px; height: 60px; border-radius: 8px; object-fit: cover; border: 2px solid var(--accent); }
+        
         .hidden { display: none !important; }
         
         /* Grid Styles */
@@ -35,6 +38,7 @@
         .badge { position: absolute; top: 5px; right: 5px; background: rgba(0,0,0,0.7); color: var(--accent); padding: 2px 6px; font-size: 0.7rem; border-radius: 4px; }
         .danger-btn { width: 100%; background: var(--danger); color: white; padding: 15px; border: none; border-radius: 8px; font-size: 1.1rem; font-weight: bold; cursor: pointer; margin-top: 20px; }
         #scan-btn { background: var(--accent); color: var(--bg); border: none; padding: 12px 24px; border-radius: 6px; font-weight: bold; cursor: pointer; margin-top: 10px; width: 100%; }
+        #stop-btn { background: #333; color: white; border: none; padding: 8px; border-radius: 4px; cursor: pointer; font-size: 0.8rem; margin-top: 5px; }
     </style>
 </head>
 <body>
@@ -43,13 +47,14 @@
         
         <div class="config-panel">
             <div class="input-group">
-                <label>1. Who are we looking for? (Optional)</label>
-                <input type="file" id="target-upload" accept="image/*">
-                <div id="target-preview-box">
-                    <img id="target-img" src="">
-                    <div>
-                        <p style="margin: 0; font-size: 0.8rem;">Target Face Set</p>
-                        <button onclick="clearTarget()" style="background:none; border:none; color:var(--danger); cursor:pointer; padding:0; text-decoration:underline;">Remove</button>
+                <label>1. Upload Reference Photos (3-5 for Google-level Accuracy)</label>
+                <input type="file" id="target-upload" accept="image/*" multiple>
+                
+                <div id="target-preview-container">
+                    <div id="preview-list" class="preview-wrapper"></div>
+                    <div style="display: flex; justify-content: space-between; align-items: center;">
+                        <span id="target-count" style="font-size: 0.8rem; color: var(--accent);">0 faces loaded</span>
+                        <button onclick="clearAllTargets()" style="background:none; border:none; color:var(--danger); cursor:pointer; font-size: 0.8rem; text-decoration:underline;">Clear All</button>
                     </div>
                 </div>
             </div>
@@ -58,9 +63,10 @@
                 <label>2. Folder to Scan</label>
                 <input type="text" id="folder-path" placeholder="e.g. D:\Photos\2024">
                 <p style="font-size: 0.7rem; color: #8892b0; margin-top: 5px;">
-                    Optimized for RTX 5070 Ti. Accuracy: <b>CNN Mode</b>
+                    Optimized for RTX 5070 Ti. Accuracy: <b>CNN + Mean Encoding</b>
                 </p>
                 <button id="scan-btn">Start AI Search</button>
+                <button id="stop-btn" class="hidden" onclick="stopScan()">Stop Scan</button>
             </div>
         </div>
 
@@ -70,7 +76,7 @@
                 <span id="progress-percent" style="color: var(--accent); font-weight: bold;">0%</span>
             </div>
             <div style="width: 100%; background: #0a192f; height: 12px; border-radius: 6px; overflow: hidden; border: 1px solid #233554;">
-                <div id="progress-fill"></div>
+                <div id="progress-fill" style="width: 0%"></div>
             </div>
         </div>
 
