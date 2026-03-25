@@ -81,7 +81,6 @@ def run_scan_in_background(folder_path, target_encs):
     last_results = processor.scan_folder(folder_path, target_encs, progress_status)
     progress_status["is_running"] = False
 
-# ... (rest of your routes: progress, results, stop, cleanup, clear_references)
 
 @app.route('/api/progress', methods=['GET'])
 def get_progress(): return jsonify(progress_status)
