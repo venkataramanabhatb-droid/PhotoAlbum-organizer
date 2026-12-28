@@ -1,0 +1,24 @@
+services:
+  photo-organizer:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: photo_ai
+    ports:
+      - "5000:5000"
+    volumes:
+      - .:/app
+      # Set PHOTO_LIBRARY_PATH in a .env file to the host photo-library path.
+      # WSL example: /mnt/d/New folder (2)
+      # Windows Docker Desktop example: D:/New folder (2)
+      - "${PHOTO_LIBRARY_PATH}:/photos"
+    environment:
+      PHOTO_ROOT: /photos
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    restart: unless-stopped
