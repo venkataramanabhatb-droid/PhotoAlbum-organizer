@@ -1,0 +1,18 @@
+apiVersion: nvidia.com/v1
+kind: ClusterPolicy
+metadata:
+  name: cluster-policy
+spec:
+  driver:
+    enabled: false
+  toolkit:
+    enabled: true
+  devicePlugin:
+    enabled: true
+    config:
+      name: time-slicing-config-all
+      default: any
+  validator:
+    enabled: true
+  node-feature-discovery:
+    enabled: false
